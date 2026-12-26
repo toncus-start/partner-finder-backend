@@ -21,6 +21,7 @@ public record PartnerDTO(
         LocalDateTime nextBillingDate,
         Integer age,
         String interests,
-        String searchNames
+        String searchNames,
+        String photoUrl
 ) {
 }

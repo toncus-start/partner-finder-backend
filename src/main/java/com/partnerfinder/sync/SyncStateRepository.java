@@ -25,6 +25,8 @@ public class SyncStateRepository {
         s.setLastError(rs.getString("last_error"));
         s.setRowsSyncedTotal(rs.getInt("rows_synced_total"));
         s.setStatus(rs.getString("status"));
+        s.setBackfillCursor(rs.getInt("backfill_cursor"));
+        s.setBackfillDone(rs.getBoolean("backfill_done"));
         return s;
     };
 
@@ -49,19 +51,24 @@ public class SyncStateRepository {
     public void save(SyncState s) {
         jdbcTemplate.update(
                 "INSERT INTO sync_state "
-                        + "(id, last_synced_private_no, last_sync_at, last_error, rows_synced_total, status) "
-                        + "VALUES (?, ?, ?, ?, ?, ?) "
+                        + "(id, last_synced_private_no, last_sync_at, last_error, rows_synced_total, status, "
+                        + "  backfill_cursor, backfill_done) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
                         + "ON CONFLICT (id) DO UPDATE SET "
                         + "  last_synced_private_no = EXCLUDED.last_synced_private_no, "
                         + "  last_sync_at          = EXCLUDED.last_sync_at, "
                         + "  last_error            = EXCLUDED.last_error, "
                         + "  rows_synced_total     = EXCLUDED.rows_synced_total, "
-                        + "  status                = EXCLUDED.status",
+                        + "  status                = EXCLUDED.status, "
+                        + "  backfill_cursor       = EXCLUDED.backfill_cursor, "
+                        + "  backfill_done         = EXCLUDED.backfill_done",
                 s.getId(),
                 s.getLastSyncedPrivateNo(),
                 s.getLastSyncAt() != null ? Timestamp.valueOf(s.getLastSyncAt()) : null,
                 s.getLastError(),
                 s.getRowsSyncedTotal(),
-                s.getStatus());
+                s.getStatus(),
+                s.getBackfillCursor(),
+                s.isBackfillDone());
     }
 }

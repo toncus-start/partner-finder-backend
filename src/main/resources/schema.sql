@@ -98,14 +98,26 @@ CREATE TABLE IF NOT EXISTS sync_state (
     last_sync_at            TIMESTAMP,
     last_error              TEXT,
     rows_synced_total       INTEGER     NOT NULL DEFAULT 0,
-    status                  VARCHAR(30) NOT NULL DEFAULT 'idle'
+    status                  VARCHAR(30) NOT NULL DEFAULT 'idle',
+    backfill_cursor         INTEGER     NOT NULL DEFAULT 0,
+    backfill_done           BOOLEAN     NOT NULL DEFAULT false
     );
 
 -- Seed the singleton row once (idempotent).
 INSERT INTO sync_state (id, status) VALUES (1, 'idle')
     ON CONFLICT (id) DO NOTHING;
 
+-- Idempotent ALTERs so existing databases pick up the new columns too
+-- (the CREATE TABLE above only applies to brand-new databases).
+ALTER TABLE sync_state ADD COLUMN IF NOT EXISTS backfill_cursor INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE sync_state ADD COLUMN IF NOT EXISTS backfill_done   BOOLEAN NOT NULL DEFAULT false;
+
 ALTER TABLE partners ADD COLUMN IF NOT EXISTS search_names TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_partners_search_names
     ON partners (search_names);
+
+-- photo_url: the user's avatar, returned by OpenTalk's profile endpoint
+-- (/sendGetOtherUserProfile). Stored as a URL string; the frontend loads
+-- the image directly from it. Nullable (some users have no photo).
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS photo_url VARCHAR(1000);

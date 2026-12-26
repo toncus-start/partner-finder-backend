@@ -15,6 +15,8 @@ public class SyncState {
     private String lastError;
     private int rowsSyncedTotal;
     private String status;
+    private int backfillCursor;
+    private boolean backfillDone;
 
     public long getId() {
         return id;
@@ -62,5 +64,21 @@ public class SyncState {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public int getBackfillCursor() {
+        return backfillCursor;
+    }
+
+    public void setBackfillCursor(int backfillCursor) {
+        this.backfillCursor = backfillCursor;
+    }
+
+    public boolean isBackfillDone() {
+        return backfillDone;
+    }
+
+    public void setBackfillDone(boolean backfillDone) {
+        this.backfillDone = backfillDone;
     }
 }
