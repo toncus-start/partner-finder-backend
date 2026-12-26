@@ -43,7 +43,8 @@ public class SyncStateRepository {
                 SINGLETON_ID);
         return jdbcTemplate.queryForObject(
                 "SELECT id, last_synced_private_no, last_sync_at, last_error, "
-                        + "rows_synced_total, status FROM sync_state WHERE id = ?",
+                        + "rows_synced_total, status, backfill_cursor, backfill_done "
+                        + "FROM sync_state WHERE id = ?",
                 MAPPER, SINGLETON_ID);
     }
 
