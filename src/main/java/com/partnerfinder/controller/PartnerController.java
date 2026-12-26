@@ -28,10 +28,18 @@ public class PartnerController {
      * GET /api/partners/search
      *   ?name=ani&mode=PATTERN&searchBy=NAME
      *   &gender=FEMALE&country=India&state=Tamil+Nadu
+     *   &minAge=25&maxAge=40&interests=music,travel
      *   &page=0&size=20
      *
      * All parameters are optional. With no filters at all, returns the
      * full directory paginated. Requires authentication.
+     *
+     *   - name / mode / searchBy : text search (searchBy NAME/EMAIL/PRIVATE_NO)
+     *   - gender                 : MALE / FEMALE / UNKNOWN
+     *   - country, state         : exact geographic filters
+     *   - minAge, maxAge         : inclusive age range
+     *   - interests              : comma-separated keywords; a partner matches if it
+     *                              has ANY of them (case-insensitive substring match)
      */
     @GetMapping("/search")
     public ResponseEntity<PageResponse<PartnerDTO>> search(
@@ -41,6 +49,9 @@ public class PartnerController {
             @RequestParam(value = "gender", required = false) String gender,
             @RequestParam(value = "country", required = false) String country,
             @RequestParam(value = "state", required = false) String state,
+            @RequestParam(value = "minAge", required = false) Integer minAge,
+            @RequestParam(value = "maxAge", required = false) Integer maxAge,
+            @RequestParam(value = "interests", required = false) String interests,
             @RequestParam(value = "page", defaultValue = "0") int page,
             @RequestParam(value = "size", defaultValue = "20") int size) {
         return ResponseEntity.ok(partnerService.search(
@@ -50,6 +61,9 @@ public class PartnerController {
                 GenderFilter.from(gender),
                 country,
                 state,
+                minAge,
+                maxAge,
+                interests,
                 page,
                 size));
     }
@@ -64,5 +78,17 @@ public class PartnerController {
     @GetMapping("/states")
     public ResponseEntity<List<String>> states(@RequestParam("country") String country) {
         return ResponseEntity.ok(partnerService.findDistinctStates(country));
+    }
+
+    /** Distinct, sorted list of ages present in the partners table (for range picker UI). */
+    @GetMapping("/ages")
+    public ResponseEntity<List<Integer>> ages() {
+        return ResponseEntity.ok(partnerService.findDistinctAges());
+    }
+
+    /** Distinct, sorted list of interest tags present in the partners table. */
+    @GetMapping("/interests")
+    public ResponseEntity<List<String>> interests() {
+        return ResponseEntity.ok(partnerService.findDistinctInterests());
     }
 }

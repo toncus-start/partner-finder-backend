@@ -25,6 +25,21 @@ CREATE INDEX IF NOT EXISTS idx_partners_uid   ON partners (uid);
 CREATE INDEX IF NOT EXISTS idx_partners_email ON partners (email);
 
 -- ------------------------------------------------------------
+-- Advanced-search columns (added by the "advanced-search-filters" feature).
+--   age:       powers the minAge / maxAge range filter (nullable, sane bounds).
+--   interests: comma-separated tags matched case-insensitively by the
+--              /api/partners/search?interests=... filter.
+-- ALTER ... ADD COLUMN IF NOT EXISTS keeps this idempotent across every
+-- startup (Spring runs schema.sql on each boot in both dev and prod).
+-- ------------------------------------------------------------
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS age       INTEGER CHECK (age IS NULL OR (age >= 0 AND age <= 150));
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS interests VARCHAR(500);
+
+CREATE INDEX IF NOT EXISTS idx_partners_age     ON partners (age);
+CREATE INDEX IF NOT EXISTS idx_partners_country ON partners (country);
+CREATE INDEX IF NOT EXISTS idx_partners_state   ON partners (state);
+
+-- ------------------------------------------------------------
 -- search_history: one row per (user, query, mode)
 -- ------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS search_history (

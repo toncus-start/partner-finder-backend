@@ -28,6 +28,9 @@ public class PartnerService {
                                            GenderFilter gender,
                                            String country,
                                            String state,
+                                           Integer minAge,
+                                           Integer maxAge,
+                                           String interests,
                                            int page,
                                            int size) {
 
@@ -35,8 +38,8 @@ public class PartnerService {
         int safePage = Math.max(page, 0);
 
         List<Partner> rows = partnerRepository.search(
-                query, mode, searchBy, gender, country, state, safePage, safeSize);
-        long total = partnerRepository.count(query, mode, searchBy, gender, country, state);
+                query, mode, searchBy, gender, country, state, minAge, maxAge, interests, safePage, safeSize);
+        long total = partnerRepository.count(query, mode, searchBy, gender, country, state, minAge, maxAge, interests);
 
         int totalPages = (total == 0) ? 0 : (int) Math.ceil((double) total / safeSize);
         boolean hasNext = (safePage + 1) < totalPages;
@@ -56,6 +59,14 @@ public class PartnerService {
         return partnerRepository.findDistinctStates(country.trim());
     }
 
+    public List<String> findDistinctInterests() {
+        return partnerRepository.findDistinctInterests();
+    }
+
+    public List<Integer> findDistinctAges() {
+        return partnerRepository.findDistinctAges();
+    }
+
     private PartnerDTO toDto(Partner p) {
         return new PartnerDTO(
                 p.getPrivateNo(),
@@ -66,6 +77,8 @@ public class PartnerService {
                 p.getCountry(),
                 p.getState(),
                 p.getAndroidId(),
-                p.getNextBillingDate());
+                p.getNextBillingDate(),
+                p.getAge(),
+                p.getInterests());
     }
 }

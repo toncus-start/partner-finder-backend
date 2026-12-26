@@ -17,6 +17,8 @@ public class Partner {
     private String state;
     private String androidId;
     private LocalDateTime nextBillingDate;
+    private Integer age;
+    private String interests;
 
     public Partner() {
     }
@@ -118,6 +120,22 @@ public class Partner {
 
     public void setNextBillingDate(LocalDateTime nextBillingDate) {
         this.nextBillingDate = nextBillingDate;
+    }
+
+    public Integer getAge() {
+        return age;
+    }
+
+    public void setAge(Integer age) {
+        this.age = age;
+    }
+
+    public String getInterests() {
+        return interests;
+    }
+
+    public void setInterests(String interests) {
+        this.interests = interests;
     }
 
     @Override
