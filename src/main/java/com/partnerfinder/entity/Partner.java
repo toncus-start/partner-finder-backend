@@ -20,6 +20,7 @@ public class Partner {
     private Integer age;
     private String interests;
     private String searchNames;
+    private String photoUrl;
 
     public Partner() {
     }
@@ -145,6 +146,14 @@ public class Partner {
 
     public void setSearchNames(String searchNames) {
         this.searchNames = searchNames;
+    }
+
+    public String getPhotoUrl() {
+        return photoUrl;
+    }
+
+    public void setPhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
     }
 
     @Override

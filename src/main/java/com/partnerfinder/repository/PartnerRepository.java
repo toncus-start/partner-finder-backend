@@ -17,13 +17,13 @@ import java.util.Optional;
 public class PartnerRepository {
 
     private static final String SELECT_COLUMNS =
-            "SELECT private_no, name, gender, uid, email, country, state, android_id, next_billing_date, age, interests, search_names " +
+            "SELECT private_no, name, gender, uid, email, country, state, android_id, next_billing_date, age, interests, search_names, photo_url " +
                     "FROM partners ";
 
     private static final String UPSERT_SQL =
             "INSERT INTO partners " +
-                    "(private_no, name, gender, uid, email, country, state, android_id, next_billing_date, age, interests) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
+                    "(private_no, name, gender, uid, email, country, state, android_id, next_billing_date, age, interests, photo_url) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) " +
                     "ON CONFLICT (private_no) DO UPDATE SET " +
                     "  name              = EXCLUDED.name, " +
                     "  gender            = EXCLUDED.gender, " +
@@ -34,7 +34,8 @@ public class PartnerRepository {
                     "  android_id        = EXCLUDED.android_id, " +
                     "  next_billing_date = EXCLUDED.next_billing_date, " +
                     "  age               = COALESCE(EXCLUDED.age, partners.age), " +
-                    "  interests         = COALESCE(EXCLUDED.interests, partners.interests)";
+                    "  interests         = COALESCE(EXCLUDED.interests, partners.interests), " +
+                    "  photo_url         = EXCLUDED.photo_url";
 
     private static final String COUNTRIES_SQL =
             "SELECT DISTINCT country FROM partners " +
@@ -71,6 +72,7 @@ public class PartnerRepository {
         p.setAge(rs.getObject("age", Integer.class));
         p.setInterests(rs.getString("interests"));
         p.setSearchNames(rs.getString("search_names"));
+        p.setPhotoUrl(rs.getString("photo_url"));
         return p;
     };
 
@@ -132,7 +134,8 @@ public class PartnerRepository {
                 p.getAndroidId(),
                 p.getNextBillingDate() != null ? Timestamp.valueOf(p.getNextBillingDate()) : null,
                 p.getAge(),
-                p.getInterests());
+                p.getInterests(),
+                p.getPhotoUrl());
     }
 
     /** The current display name of a partner, or null if no row exists. */
@@ -147,6 +150,17 @@ public class PartnerRepository {
         Integer max = jdbcTemplate.queryForObject(
                 "SELECT COALESCE(MAX(private_no), 0) FROM partners", Integer.class);
         return max == null ? 0 : max;
+    }
+
+    /**
+     * The next batch of existing partner private_nos to backfill, in ascending
+     * order, strictly greater than {@code afterPrivateNo}. Iterates only over
+     * rows that actually exist (no gap scans). Returns empty when done.
+     */
+    public List<Integer> findPrivateNosForBackfill(int afterPrivateNo, int limit) {
+        return jdbcTemplate.queryForList(
+                "SELECT private_no FROM partners WHERE private_no > ? ORDER BY private_no LIMIT ?",
+                Integer.class, afterPrivateNo, limit);
     }
 
     public Optional<Partner> findByPrivateNo(int privateNo) {

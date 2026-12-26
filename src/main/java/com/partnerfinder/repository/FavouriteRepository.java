@@ -22,22 +22,26 @@ public class FavouriteRepository {
 
     private static final String PARTNERS_SQL =
             "SELECT p.private_no, p.name, p.gender, p.uid, p.email, p.country, p.state, " +
-                    "p.android_id, p.next_billing_date " +
+                    "p.android_id, p.next_billing_date, p.photo_url " +
                     "FROM favourites f JOIN partners p ON p.private_no = f.private_no " +
                     "WHERE f.username = ? ORDER BY f.created_at DESC";
 
-    private static final RowMapper<Partner> PARTNER_ROW_MAPPER = (rs, rowNum) -> new Partner(
-            rs.getInt("private_no"),
-            rs.getString("name"),
-            normalizeGender(rs.getString("gender")),
-            rs.getString("uid"),
-            rs.getString("email"),
-            rs.getString("country"),
-            rs.getString("state"),
-            rs.getString("android_id"),
-            rs.getTimestamp("next_billing_date") != null
-                    ? rs.getTimestamp("next_billing_date").toLocalDateTime()
-                    : null);
+    private static final RowMapper<Partner> PARTNER_ROW_MAPPER = (rs, rowNum) -> {
+        Partner p = new Partner(
+                rs.getInt("private_no"),
+                rs.getString("name"),
+                normalizeGender(rs.getString("gender")),
+                rs.getString("uid"),
+                rs.getString("email"),
+                rs.getString("country"),
+                rs.getString("state"),
+                rs.getString("android_id"),
+                rs.getTimestamp("next_billing_date") != null
+                        ? rs.getTimestamp("next_billing_date").toLocalDateTime()
+                        : null);
+        p.setPhotoUrl(rs.getString("photo_url"));
+        return p;
+    };
 
     private final JdbcTemplate jdbcTemplate;
 

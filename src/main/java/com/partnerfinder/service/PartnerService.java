@@ -80,6 +80,7 @@ public class PartnerService {
                 p.getNextBillingDate(),
                 p.getAge(),
                 p.getInterests(),
-                p.getSearchNames());
+                p.getSearchNames(),
+                p.getPhotoUrl());
     }
 }

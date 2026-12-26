@@ -14,27 +14,37 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
 /**
- * Nightly OpenTalk sync (Plan A).
+ * Nightly OpenTalk sync (Plan A) + photo backfill.
  *
- * <p>Scans a window of sequential private numbers starting just past the
- * last synced number (or just past the newest row on a first run), looks
- * each up, fetches the profile, and upserts it into {@code partners}.
- *
- * <p>Robustness:
+ * <p>Two modes, dispatched each run:
  * <ul>
- *   <li>The cursor lives in {@code sync_state} and is advanced after every
+ *   <li><b>Backfill</b> (when {@code SYNC_BACKFILL=true} and not yet done):
+ *       walks the existing {@code partners} rows in batches and re-fetches each
+ *       user (lookup -> profile -> upsert) to populate fields that were missing
+ *       at the time they were first inserted — notably {@code photo_url}. Uses
+ *       the exact same per-number logic as the forward scan. Stops when every
+ *       existing row has been refreshed, then flips {@code backfill_done}.</li>
+ *   <li><b>Forward scan</b> (default, or after backfill is done): scans a
+ *       window of sequential private numbers just past the last synced number
+ *       (or just past the newest row on a first run), looking up new users.</li>
+ * </ul>
+ *
+ * <p>Robustness (both modes):
+ * <ul>
+ *   <li>Cursors live in {@code sync_state} and are advanced after every
  *       number, so a crash mid-run resumes cleanly next night.</li>
- *   <li>A run stops early once {@code stop-after-misses} consecutive numbers
- *       come back "no user found" — the frontier has caught up.</li>
+ *   <li>The forward scan stops early once {@code stop-after-misses}
+ *       consecutive numbers come back "no user found" — the frontier has
+ *       caught up.</li>
  *   <li>A transient/auth error stops the run <em>without</em> advancing past
  *       the failing number, so it is retried next night.</li>
- *   <li>Rename detection (Plan B): the old display name is recorded as an
- *       alias and {@code search_names} is refreshed, so old-name searches
- *       keep working.</li>
+ *   <li>Rename detection: the old display name is recorded as an alias and
+ *       {@code search_names} is refreshed.</li>
  * </ul>
  */
 @Component
@@ -56,6 +66,9 @@ public class SyncJob {
 
     @Value("${app.sync.start-from:0}")
     private long startFrom;
+
+    @Value("${app.sync.backfill:false}")
+    private boolean backfillEnabled;
 
     private final OpenTalkClient openTalkClient;
     private final PartnerRepository partnerRepository;
@@ -82,15 +95,23 @@ public class SyncJob {
         }
 
         try {
-            syncOnce();
+            SyncState state = syncStateRepository.load();
+            if (backfillEnabled && !state.isBackfillDone()) {
+                runBackfill(state);
+            } else {
+                runForwardScan(state);
+            }
         } catch (Exception e) {
             log.error("OpenTalk sync failed unexpectedly", e);
             markError(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
     }
 
-    private void syncOnce() {
-        SyncState state = syncStateRepository.load();
+    // ------------------------------------------------------------------
+    // Forward scan (new users)
+    // ------------------------------------------------------------------
+
+    private void runForwardScan(SyncState state) {
         long cursor = state.getLastSyncedPrivateNo();
 
         long start;
@@ -102,7 +123,7 @@ public class SyncJob {
         }
         long end = start + batchSize - 1;
 
-        log.info("OpenTalk sync starting: scan [{}, {}] (batch {}), previous cursor {}",
+        log.info("OpenTalk forward sync starting: scan [{}, {}] (batch {}), previous cursor {}",
                 start, end, batchSize, cursor);
 
         int syncedThisRun = 0;
@@ -112,22 +133,8 @@ public class SyncJob {
         for (long n = start; n <= end; n++) {
             int num = (int) n;
             try {
-                Optional<LookupUser> found = openTalkClient.lookupUser(num);
-                if (found.isPresent()) {
-                    LookupUser u = found.get();
-                    Map<String, Object> profile = openTalkClient.getProfile(u.uid());
-                    Partner p = toPartner(num, u, profile);
-
-                    // Rename detection: capture the old name BEFORE the upsert.
-                    String oldName = partnerRepository.findNameByPrivateNo(num);
-                    partnerRepository.upsert(p);
-                    if (oldName != null && !oldName.equalsIgnoreCase(p.getName())) {
-                        partnerRepository.recordAlias(num, oldName);
-                        log.info("Rename at {}: '{}' -> '{}' (alias + search_names updated)",
-                                num, oldName, p.getName());
-                    }
-                    partnerRepository.refreshSearchNames(num);
-
+                boolean found = processNumber(num);
+                if (found) {
                     syncedThisRun++;
                     consecutiveMisses = 0;
                 } else {
@@ -144,13 +151,13 @@ public class SyncJob {
                 state.setStatus("error");
                 state.setLastSyncAt(LocalDateTime.now());
                 syncStateRepository.save(state);
-                log.warn("OpenTalk sync stopped at {}: {}", num, e.getMessage());
+                log.warn("OpenTalk forward sync stopped at {}: {}", num, e.getMessage());
                 runStatus = "error";
                 break;
             }
 
             if (consecutiveMisses >= stopAfterMisses) {
-                log.info("OpenTalk sync early-stopped: {} consecutive misses — frontier caught up",
+                log.info("OpenTalk forward sync early-stopped: {} consecutive misses — frontier caught up",
                         consecutiveMisses);
                 runStatus = "stopped";
                 break;
@@ -159,6 +166,90 @@ public class SyncJob {
             sleep(delayMs);
         }
 
+        finishRun(state, runStatus, syncedThisRun, "Forward");
+    }
+
+    // ------------------------------------------------------------------
+    // Backfill (refresh existing rows — e.g. to capture photo_url)
+    // ------------------------------------------------------------------
+
+    private void runBackfill(SyncState state) {
+        if (state.isBackfillDone()) {
+            log.info("Backfill already complete — skipping");
+            return;
+        }
+
+        List<Integer> batch = partnerRepository.findPrivateNosForBackfill(state.getBackfillCursor(), batchSize);
+        if (batch.isEmpty()) {
+            state.setBackfillDone(true);
+            state.setBackfillCursor(0);
+            syncStateRepository.save(state);
+            log.info("Backfill complete — no more existing users to refresh");
+            return;
+        }
+
+        log.info("Backfill: refreshing {} existing users (cursor was {}, done={})",
+                batch.size(), state.getBackfillCursor(), state.isBackfillDone());
+
+        int syncedThisRun = 0;
+        String runStatus = "ok";
+
+        for (int num : batch) {
+            try {
+                if (processNumber(num)) {
+                    syncedThisRun++;
+                }
+                state.setBackfillCursor(num);
+                syncStateRepository.save(state);
+            } catch (OpenTalkException e) {
+                state.setLastError(e.getMessage());
+                state.setStatus("error");
+                state.setLastSyncAt(LocalDateTime.now());
+                syncStateRepository.save(state);
+                log.warn("Backfill stopped at {}: {}", num, e.getMessage());
+                runStatus = "error";
+                break;
+            }
+            sleep(delayMs);
+        }
+
+        finishRun(state, runStatus, syncedThisRun, "Backfill");
+    }
+
+    // ------------------------------------------------------------------
+    // Shared per-number work
+    // ------------------------------------------------------------------
+
+    /**
+     * Look up a single private number, fetch its profile, and upsert it into
+     * {@code partners} (refreshing photo_url and the other profile fields, and
+     * handling renames). Returns true if a user was found and synced, false if
+     * OpenTalk definitively reported "no user found".
+     *
+     * @throws OpenTalkException on auth-dead or exhausted transient errors.
+     */
+    private boolean processNumber(int num) {
+        Optional<LookupUser> found = openTalkClient.lookupUser(num);
+        if (found.isEmpty()) {
+            return false;
+        }
+        LookupUser u = found.get();
+        Map<String, Object> profile = openTalkClient.getProfile(u.uid());
+        Partner p = toPartner(num, u, profile);
+
+        // Rename detection: capture the old name BEFORE the upsert.
+        String oldName = partnerRepository.findNameByPrivateNo(num);
+        partnerRepository.upsert(p);
+        if (oldName != null && !oldName.equalsIgnoreCase(p.getName())) {
+            partnerRepository.recordAlias(num, oldName);
+            log.info("Rename at {}: '{}' -> '{}' (alias + search_names updated)",
+                    num, oldName, p.getName());
+        }
+        partnerRepository.refreshSearchNames(num);
+        return true;
+    }
+
+    private void finishRun(SyncState state, String runStatus, int syncedThisRun, String phase) {
         if (!"error".equals(state.getStatus())) {
             state.setStatus(runStatus);
             state.setLastError(null); // clear a stale error from a previous failed run
@@ -166,10 +257,8 @@ public class SyncJob {
         state.setRowsSyncedTotal(state.getRowsSyncedTotal() + syncedThisRun);
         state.setLastSyncAt(LocalDateTime.now());
         syncStateRepository.save(state);
-
-        log.info("OpenTalk sync finished: status={}, cursor now {}, synced {} this run, total {}",
-                state.getStatus(), state.getLastSyncedPrivateNo(),
-                syncedThisRun, state.getRowsSyncedTotal());
+        log.info("{} sync finished: status={}, synced {} this run, total {}",
+                phase, state.getStatus(), syncedThisRun, state.getRowsSyncedTotal());
     }
 
     /** Build a Partner from a lookup + profile. age/interests stay null (OpenTalk has none). */
@@ -179,7 +268,8 @@ public class SyncJob {
             name = "Unknown"; // partners.name is NOT NULL
         }
         String uid = firstNonBlank(str(profile.get("uid")), u.uid());
-        return new Partner(
+
+        Partner p = new Partner(
                 privateNo,
                 name,
                 str(profile.get("gender")),
@@ -189,6 +279,9 @@ public class SyncJob {
                 str(profile.get("state")),
                 str(profile.get("android_id")),
                 parseBilling(str(profile.get("nextBillingDate"))));
+        // photo_url comes straight from the profile response (no extra API call).
+        p.setPhotoUrl(str(profile.get("photo_url")));
+        return p;
     }
 
     private void markError(String message) {
