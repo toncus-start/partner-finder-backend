@@ -20,6 +20,7 @@ public record PartnerDTO(
         String androidId,
         LocalDateTime nextBillingDate,
         Integer age,
-        String interests
+        String interests,
+        String searchNames
 ) {
 }

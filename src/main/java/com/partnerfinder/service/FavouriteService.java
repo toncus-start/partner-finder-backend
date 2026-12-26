@@ -42,6 +42,9 @@ public class FavouriteService {
                 p.getCountry(),
                 p.getState(),
                 p.getAndroidId(),
-                p.getNextBillingDate());
+                p.getNextBillingDate(),
+                p.getAge(),
+                p.getInterests(),
+                p.getSearchNames());
     }
 }

@@ -11,12 +11,13 @@ import org.springframework.stereotype.Repository;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public class PartnerRepository {
 
     private static final String SELECT_COLUMNS =
-            "SELECT private_no, name, gender, uid, email, country, state, android_id, next_billing_date, age, interests " +
+            "SELECT private_no, name, gender, uid, email, country, state, android_id, next_billing_date, age, interests, search_names " +
                     "FROM partners ";
 
     private static final String UPSERT_SQL =
@@ -32,8 +33,8 @@ public class PartnerRepository {
                     "  state             = EXCLUDED.state, " +
                     "  android_id        = EXCLUDED.android_id, " +
                     "  next_billing_date = EXCLUDED.next_billing_date, " +
-                    "  age               = EXCLUDED.age, " +
-                    "  interests         = EXCLUDED.interests";
+                    "  age               = COALESCE(EXCLUDED.age, partners.age), " +
+                    "  interests         = COALESCE(EXCLUDED.interests, partners.interests)";
 
     private static final String COUNTRIES_SQL =
             "SELECT DISTINCT country FROM partners " +
@@ -69,6 +70,7 @@ public class PartnerRepository {
                         : null);
         p.setAge(rs.getObject("age", Integer.class));
         p.setInterests(rs.getString("interests"));
+        p.setSearchNames(rs.getString("search_names"));
         return p;
     };
 
@@ -133,6 +135,56 @@ public class PartnerRepository {
                 p.getInterests());
     }
 
+    /** The current display name of a partner, or null if no row exists. */
+    public String findNameByPrivateNo(int privateNo) {
+        List<String> names = jdbcTemplate.queryForList(
+                "SELECT name FROM partners WHERE private_no = ?", String.class, privateNo);
+        return names.isEmpty() ? null : names.get(0);
+    }
+
+    /** The highest private_no present, or 0 when the table is empty. */
+    public int maxPrivateNo() {
+        Integer max = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(MAX(private_no), 0) FROM partners", Integer.class);
+        return max == null ? 0 : max;
+    }
+
+    public Optional<Partner> findByPrivateNo(int privateNo) {
+        List<Partner> rows = jdbcTemplate.query(
+                SELECT_COLUMNS + "WHERE private_no = ?", PARTNER_ROW_MAPPER, privateNo);
+        return rows.isEmpty() ? Optional.empty() : Optional.of(rows.get(0));
+    }
+
+    /**
+     * Record a previous display name as an alias. Idempotent: re-recording
+     * the same alias for the same partner is a no-op.
+     */
+    public void recordAlias(int privateNo, String alias) {
+        if (alias == null || alias.isBlank()) {
+            return;
+        }
+        jdbcTemplate.update(
+                "INSERT INTO aliases (private_no, alias) VALUES (?, ?) "
+                        + "ON CONFLICT (private_no, alias) DO NOTHING",
+                privateNo, alias.trim());
+    }
+
+    /**
+     * Recompute the denormalized {@code search_names} column for a partner:
+     * its current name plus every alias, comma-joined and de-duplicated.
+     */
+    public void refreshSearchNames(int privateNo) {
+        jdbcTemplate.update(
+                "UPDATE partners p SET search_names = ("
+                        + "  SELECT string_agg(DISTINCT t, ',' ORDER BY t) FROM ("
+                        + "    SELECT name AS t FROM partners p2 WHERE p2.private_no = p.private_no"
+                        + "    UNION ALL"
+                        + "    SELECT alias AS t FROM aliases a WHERE a.private_no = p.private_no"
+                        + "  ) s"
+                        + ") WHERE p.private_no = ?",
+                privateNo);
+    }
+
     private record QueryParts(String where, List<Object> params) {}
 
     private QueryParts buildQuery(String query, SearchMode mode, SearchBy searchBy,
@@ -166,25 +218,27 @@ public class PartnerRepository {
                     }
                 }
             } else {
-                String column = (searchBy == SearchBy.EMAIL) ? "email" : "name";
+                // Name searches also match the denormalized search_names index, so a
+                // partner keeps matching after its display name changed (old names
+                // live in search_names). Email searches stay on the email column only.
+                List<String> columns = (searchBy == SearchBy.EMAIL)
+                        ? List.of("email")
+                        : List.of("name", "search_names");
 
-                switch (effective) {
-                    case EXACT -> {
-                        conditions.add(column + " = ?");
-                        params.add(q);
-                    }
-                    case EXACT_IGNORE_CASE -> {
-                        conditions.add("LOWER(" + column + ") = LOWER(?)");
-                        params.add(q);
-                    }
-                    case PREFIX -> {
-                        conditions.add(column + " ILIKE ? || '%'");
-                        params.add(q);
-                    }
-                    case PATTERN -> {
-                        conditions.add(column + " ILIKE '%' || ? || '%'");
-                        params.add(q);
-                    }
+                List<String> parts = new ArrayList<>();
+                for (String column : columns) {
+                    parts.add(switch (effective) {
+                        case EXACT -> column + " = ?";
+                        case EXACT_IGNORE_CASE -> "LOWER(" + column + ") = LOWER(?)";
+                        case PREFIX -> column + " ILIKE ? || '%'";
+                        case PATTERN -> column + " ILIKE '%' || ? || '%'";
+                    });
+                    params.add(q);
+                }
+                if (parts.size() == 1) {
+                    conditions.add(parts.get(0));
+                } else {
+                    conditions.add("(" + String.join(" OR ", parts) + ")");
                 }
             }
         }

@@ -64,3 +64,48 @@ CREATE TABLE IF NOT EXISTS favourites (
 
 CREATE INDEX IF NOT EXISTS idx_favourites_user
     ON favourites (username, created_at DESC);
+
+-- -----------------------------------------------------------
+-- Nightly OpenTalk sync (Plan A/B).
+--
+-- aliases: previous display names for a partner, kept so a rename
+--   (e.g. "Akash" -> "Suraj") still matches old searches. Populated
+--   ONLY from names OpenTalk actually returned — never guessed — so it
+--   is leak-proof. Unique (private_no, alias) makes repeated renames of
+--   the same name a no-op.
+-- sync_state: singleton row (id = 1) holding the nightly scan cursor.
+--   Storing the cursor in the DB makes the job crash-safe: if the
+--   process dies mid-run, the next run resumes from the last fully
+--   processed number.
+-- search_names: denormalized comma-joined index of the current name +
+--   all aliases, kept in sync by the job so name searches can also
+--   match old names without a join.
+-- -----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS aliases (
+    id          BIGSERIAL    PRIMARY KEY,
+    private_no  INTEGER      NOT NULL REFERENCES partners(private_no),
+    alias       VARCHAR(250) NOT NULL,
+    created_at  TIMESTAMP    NOT NULL DEFAULT NOW(),
+    CONSTRAINT uq_aliases_partner_alias UNIQUE (private_no, alias)
+    );
+
+CREATE INDEX IF NOT EXISTS idx_aliases_private_no
+    ON aliases (private_no);
+
+CREATE TABLE IF NOT EXISTS sync_state (
+    id                      SERIAL      PRIMARY KEY,
+    last_synced_private_no  INTEGER     NOT NULL DEFAULT 0,
+    last_sync_at            TIMESTAMP,
+    last_error              TEXT,
+    rows_synced_total       INTEGER     NOT NULL DEFAULT 0,
+    status                  VARCHAR(30) NOT NULL DEFAULT 'idle'
+    );
+
+-- Seed the singleton row once (idempotent).
+INSERT INTO sync_state (id, status) VALUES (1, 'idle')
+    ON CONFLICT (id) DO NOTHING;
+
+ALTER TABLE partners ADD COLUMN IF NOT EXISTS search_names TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_partners_search_names
+    ON partners (search_names);

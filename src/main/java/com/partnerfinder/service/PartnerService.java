@@ -79,6 +79,7 @@ public class PartnerService {
                 p.getAndroidId(),
                 p.getNextBillingDate(),
                 p.getAge(),
-                p.getInterests());
+                p.getInterests(),
+                p.getSearchNames());
     }
 }

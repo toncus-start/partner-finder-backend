@@ -19,6 +19,7 @@ public class Partner {
     private LocalDateTime nextBillingDate;
     private Integer age;
     private String interests;
+    private String searchNames;
 
     public Partner() {
     }
@@ -136,6 +137,14 @@ public class Partner {
 
     public void setInterests(String interests) {
         this.interests = interests;
+    }
+
+    public String getSearchNames() {
+        return searchNames;
+    }
+
+    public void setSearchNames(String searchNames) {
+        this.searchNames = searchNames;
     }
 
     @Override
