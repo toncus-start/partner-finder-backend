@@ -139,8 +139,15 @@ public class SyncJob {
                     "OPENTALK_GOOGLE_ID_TOKEN is not configured");
         }
 
-        int count = (r.count() != null && r.count() > 0) ? r.count() : batchSize;
-        if (count > MAX_MANUAL_COUNT) {
+        // Manual runs are capped; the default count is the smaller of the
+        // configured batch size and the manual limit (never > 200), so an
+        // omitted count never trips the cap by itself.
+        int count = (r.count() != null && r.count() > 0)
+                ? r.count()
+                : Math.min(batchSize, MAX_MANUAL_COUNT);
+        // Only reject an explicitly-provided count that exceeds the limit.
+        // A [from,to] range is size-checked separately in resolveForwardRange.
+        if (r.count() != null && r.count() > MAX_MANUAL_COUNT) {
             throw new IllegalArgumentException(
                     "count exceeds the manual limit of " + MAX_MANUAL_COUNT + "; run in batches");
         }
