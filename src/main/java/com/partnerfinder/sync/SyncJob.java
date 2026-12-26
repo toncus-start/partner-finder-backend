@@ -3,6 +3,8 @@ package com.partnerfinder.sync;
 import com.partnerfinder.client.LookupUser;
 import com.partnerfinder.client.OpenTalkClient;
 import com.partnerfinder.client.OpenTalkException;
+import com.partnerfinder.dto.SyncRunRequest;
+import com.partnerfinder.dto.SyncRunResponse;
 import com.partnerfinder.entity.Partner;
 import com.partnerfinder.repository.PartnerRepository;
 import org.slf4j.Logger;
@@ -51,6 +53,13 @@ import java.util.Optional;
 public class SyncJob {
 
     private static final Logger log = LoggerFactory.getLogger(SyncJob.class);
+
+    /**
+     * Manual triggers are capped so a single synchronous HTTP request stays
+     * quick and won't time out. For larger batches, rely on the nightly job
+     * (which runs in the scheduler thread with no HTTP timeout).
+     */
+    private static final int MAX_MANUAL_COUNT = 200;
 
     @Value("${app.sync.enabled:false}")
     private boolean enabled;
@@ -105,6 +114,187 @@ public class SyncJob {
             log.error("OpenTalk sync failed unexpectedly", e);
             markError(e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Manual on-demand trigger (POST /api/sync/run)
+    // ------------------------------------------------------------------
+
+    /**
+     * Runs a one-shot sync operation on demand and returns a summary. Does
+     * not modify the nightly cursors, so the scheduled job keeps scanning
+     * normally; any duplicate lookups are harmless (upserts are idempotent).
+     *
+     * @throws IllegalArgumentException on invalid parameters (-> HTTP 400).
+     */
+    public SyncRunResponse runManual(SyncRunRequest req) {
+        long startMs = System.currentTimeMillis();
+        SyncRunRequest r = (req == null)
+                ? new SyncRunRequest(null, null, null, null, null)
+                : req;
+
+        String mode = normalizeMode(r.mode());
+        if (!openTalkClient.hasGoogleIdToken()) {
+            return new SyncRunResponse(mode, "error", "", 0, 0, 0, 0, 0,
+                    "OPENTALK_GOOGLE_ID_TOKEN is not configured");
+        }
+
+        int count = (r.count() != null && r.count() > 0) ? r.count() : batchSize;
+        if (count > MAX_MANUAL_COUNT) {
+            throw new IllegalArgumentException(
+                    "count exceeds the manual limit of " + MAX_MANUAL_COUNT + "; run in batches");
+        }
+        long delay = (r.delayMs() != null && r.delayMs() >= 0) ? r.delayMs() : delayMs;
+
+        SyncState state = syncStateRepository.load();
+        int processed = 0, synced = 0, missed = 0, errors = 0;
+        String range = "";
+        String status = "ok";
+        String message = "";
+
+        try {
+            if (mode.equals("backfill")) {
+                List<Integer> batch = resolveBackfillBatch(state, r.from(), count);
+                range = backfillRangeLabel(batch);
+                BatchResult res = runBackfillBatch(batch, delay);
+                processed = res.processed();
+                synced = res.synced();
+                missed = res.missed();
+                errors = res.errors();
+            } else if (mode.equals("both")) {
+                List<Integer> batch = resolveBackfillBatch(state, r.from(), count);
+                BatchResult bf = runBackfillBatch(batch, delay);
+                processed = bf.processed();
+                synced = bf.synced();
+                missed = bf.missed();
+                errors = bf.errors();
+                range = "backfill(" + batch.size() + ")";
+                if (bf.errors() == 0) {
+                    int[] fr = resolveForwardRange(state, null, r.to(), count);
+                    BatchResult fw = runForwardRange(fr[0], fr[1], delay);
+                    processed += fw.processed();
+                    synced += fw.synced();
+                    missed += fw.missed();
+                    errors += fw.errors();
+                    range += " + forward " + fr[0] + ".." + fr[1];
+                } else {
+                    message = "backfill errored; forward skipped";
+                }
+            } else { // forward
+                int[] fr = resolveForwardRange(state, r.from(), r.to(), count);
+                BatchResult res = runForwardRange(fr[0], fr[1], delay);
+                processed = res.processed();
+                synced = res.synced();
+                missed = res.missed();
+                errors = res.errors();
+                range = fr[0] + ".." + fr[1];
+            }
+            if (errors > 0) {
+                status = "error";
+                message = "stopped on the first failed number";
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            status = "error";
+            message = (e.getMessage() == null) ? e.getClass().getSimpleName() : e.getMessage();
+        }
+
+        long dur = System.currentTimeMillis() - startMs;
+        return new SyncRunResponse(mode, status, range, processed, synced, missed, errors, dur, message);
+    }
+
+    private static String normalizeMode(String mode) {
+        if (mode == null || mode.isBlank()) {
+            return "forward";
+        }
+        String m = mode.trim().toLowerCase();
+        if (!m.equals("forward") && !m.equals("backfill") && !m.equals("both")) {
+            throw new IllegalArgumentException("mode must be one of: forward, backfill, both");
+        }
+        return m;
+    }
+
+    /**
+     * Forward range: [from, to] when both are given, otherwise {@code count}
+     * numbers starting just past the cursor (or just past the newest row on a
+     * first run), or from a given {@code from}.
+     */
+    private int[] resolveForwardRange(SyncState state, Integer from, Integer to, int count) {
+        long start;
+        if (from != null) {
+            start = from;
+        } else {
+            long cursor = state.getLastSyncedPrivateNo();
+            start = cursor > 0 ? cursor + 1 : Math.max(startFrom, partnerRepository.maxPrivateNo() + 1L);
+        }
+        long end = (to != null) ? to : start + count - 1;
+        if (end < start) {
+            throw new IllegalArgumentException("'to' must be >= 'from'");
+        }
+        long size = end - start + 1;
+        if (size > MAX_MANUAL_COUNT) {
+            throw new IllegalArgumentException(
+                    "range size " + size + " exceeds the manual limit of " + MAX_MANUAL_COUNT
+                            + "; run in batches");
+        }
+        return new int[]{(int) start, (int) end};
+    }
+
+    /** Backfill batch: up to {@code count} existing rows with private_no > from (or the backfill cursor). */
+    private List<Integer> resolveBackfillBatch(SyncState state, Integer from, int count) {
+        int cursor = (from != null) ? from : state.getBackfillCursor();
+        return partnerRepository.findPrivateNosForBackfill(cursor, count);
+    }
+
+    private static String backfillRangeLabel(List<Integer> batch) {
+        if (batch.isEmpty()) {
+            return "backfill:none";
+        }
+        return "backfill:" + batch.get(0) + ".." + batch.get(batch.size() - 1);
+    }
+
+    private BatchResult runForwardRange(int from, int to, long delay) {
+        int p = 0, s = 0, m = 0, e = 0;
+        for (int n = from; n <= to; n++) {
+            p++;
+            try {
+                if (processNumber(n)) {
+                    s++;
+                } else {
+                    m++;
+                }
+            } catch (OpenTalkException ex) {
+                e++;
+                log.warn("Manual forward sync stopped at {}: {}", n, ex.getMessage());
+                return new BatchResult(p, s, m, e);
+            }
+            sleep(delay);
+        }
+        return new BatchResult(p, s, m, e);
+    }
+
+    private BatchResult runBackfillBatch(List<Integer> batch, long delay) {
+        int p = 0, s = 0, m = 0, e = 0;
+        for (int num : batch) {
+            p++;
+            try {
+                if (processNumber(num)) {
+                    s++;
+                } else {
+                    m++;
+                }
+            } catch (OpenTalkException ex) {
+                e++;
+                log.warn("Manual backfill stopped at {}: {}", num, ex.getMessage());
+                return new BatchResult(p, s, m, e);
+            }
+            sleep(delay);
+        }
+        return new BatchResult(p, s, m, e);
+    }
+
+    private record BatchResult(int processed, int synced, int missed, int errors) {
     }
 
     // ------------------------------------------------------------------
