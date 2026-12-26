@@ -1,0 +1,68 @@
+package com.partnerfinder.controller;
+
+import com.partnerfinder.dto.PageResponse;
+import com.partnerfinder.dto.PartnerDTO;
+import com.partnerfinder.entity.GenderFilter;
+import com.partnerfinder.entity.SearchBy;
+import com.partnerfinder.entity.SearchMode;
+import com.partnerfinder.service.PartnerService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/partners")
+public class PartnerController {
+
+    private final PartnerService partnerService;
+
+    public PartnerController(PartnerService partnerService) {
+        this.partnerService = partnerService;
+    }
+
+    /**
+     * GET /api/partners/search
+     *   ?name=ani&mode=PATTERN&searchBy=NAME
+     *   &gender=FEMALE&country=India&state=Tamil+Nadu
+     *   &page=0&size=20
+     *
+     * All parameters are optional. With no filters at all, returns the
+     * full directory paginated. Requires authentication.
+     */
+    @GetMapping("/search")
+    public ResponseEntity<PageResponse<PartnerDTO>> search(
+            @RequestParam(value = "name", required = false) String name,
+            @RequestParam(value = "mode", required = false) String mode,
+            @RequestParam(value = "searchBy", required = false) String searchBy,
+            @RequestParam(value = "gender", required = false) String gender,
+            @RequestParam(value = "country", required = false) String country,
+            @RequestParam(value = "state", required = false) String state,
+            @RequestParam(value = "page", defaultValue = "0") int page,
+            @RequestParam(value = "size", defaultValue = "20") int size) {
+        return ResponseEntity.ok(partnerService.search(
+                name,
+                SearchMode.from(mode),
+                SearchBy.from(searchBy),
+                GenderFilter.from(gender),
+                country,
+                state,
+                page,
+                size));
+    }
+
+    /** Distinct, sorted list of countries present in the partners table. */
+    @GetMapping("/countries")
+    public ResponseEntity<List<String>> countries() {
+        return ResponseEntity.ok(partnerService.findDistinctCountries());
+    }
+
+    /** Distinct, sorted list of states for a given country. */
+    @GetMapping("/states")
+    public ResponseEntity<List<String>> states(@RequestParam("country") String country) {
+        return ResponseEntity.ok(partnerService.findDistinctStates(country));
+    }
+}

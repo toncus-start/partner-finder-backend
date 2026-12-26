@@ -1,0 +1,10 @@
+# Never copy these into the Docker build context
+target/
+.idea/
+*.iml
+.env
+.git/
+.gitignore
+README.md
+Dockerfile
+.dockerignore

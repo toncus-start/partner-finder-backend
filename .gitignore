@@ -1,0 +1,17 @@
+# Build output
+target/
+
+# IntelliJ IDEA
+.idea/
+*.iml
+out/
+
+# Secrets - NEVER commit your Neon credentials
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

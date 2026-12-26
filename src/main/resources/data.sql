@@ -1,0 +1,57 @@
+-- ============================================================
+-- data.sql - seed data for the partners table (idempotent).
+-- ON CONFLICT DO NOTHING means re-running never duplicates rows.
+-- Note the doubled quote in 'it''s raaj' - that is how a single
+-- quote is escaped in SQL.
+-- ============================================================
+
+INSERT INTO partners (private_no, name, gender) VALUES
+    (7800, 'Raj', 'Male'),
+    (7801, 'Tamil', 'Male'),
+    (7802, 'Afroja Akter', 'Female'),
+    (7803, 'Sana', 'Female'),
+    (7804, 'Kevin', 'Male'),
+    (7805, 'g', 'Unknown'),
+    (7806, 'Md Sarwar', 'Male'),
+    (7807, 'Sam', 'Male'),
+    (7808, 'meni', 'Male'),
+    (7809, 'RAHUL', 'Male'),
+    (7810, 'Roshni', 'Female'),
+    (7811, 'Abhi', 'Male'),
+    (7812, 'Omar Essam', 'Male'),
+    (7813, 'Sachin', 'Male'),
+    (7814, 'Ritik Singh Rajput', 'Male'),
+    (7815, 'Ruhi', 'Male'),
+    (7816, 'Krishna', 'Male'),
+    (7817, 'Anil Jekhariya', 'Male'),
+    (7818, 'Govind Sharma', 'Male'),
+    (7819, 'Aniket', 'Male'),
+    (7820, 'Tamanna Tithi', 'Female'),
+    (7821, 'Arun', 'Male'),
+    (7822, 'subho', 'Unknown'),
+    (7823, 'Manish Dubey', 'Male'),
+    (7824, 'Omor Taskin', 'Male'),
+    (7826, 'Sonaly', 'Unknown'),
+    (7828, 'hidjdhdkhskjhsjdj', 'Unknown'),
+    (7830, 'Siddharth', 'Male'),
+    (7831, 'Ashii', 'Unknown'),
+    (7832, 'vineeth', 'Unknown'),
+    (7833, 'Aaru', 'Unknown'),
+    (7834, 'Khan roghani', 'Male'),
+    (7835, 'Jevan Jevan', 'Unknown'),
+    (7836, 'it''s raaj', 'Male'),
+    (7837, 'Shakil Ahmed', 'Male'),
+    (7838, 'Alok Ranjan', 'Male'),
+    (7839, 'Mohit', 'Male'),
+    (7840, 'shaktiman', 'Unknown'),
+    (7841, 'Rohan', 'Male'),
+    (7842, 'Good', 'Unknown'),
+    (7843, 'rinku dip', 'Male'),
+    (7844, 'riyad samy', 'Male'),
+    (7845, 'Raiyan', 'Male'),
+    (7846, '✨', 'Unknown'),
+    (7847, 'Rup mondal', 'Male'),
+    (7848, 'rohit', 'Male'),
+    (7849, 'Aniket Pagi', 'Male'),
+    (7850, 'siya', 'Female')
+ON CONFLICT (private_no) DO NOTHING;
