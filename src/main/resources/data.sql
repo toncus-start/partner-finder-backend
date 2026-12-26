@@ -55,3 +55,56 @@ INSERT INTO partners (private_no, name, gender) VALUES
     (7849, 'Aniket Pagi', 'Male'),
     (7850, 'siya', 'Female')
 ON CONFLICT (private_no) DO NOTHING;
+
+-- ---- Backfill demo age + interests for seed partners ----
+-- Idempotent: COALESCE only fills NULLs, so re-running never overwrites
+-- values that already exist in a live (Neon) database.
+
+UPDATE partners SET age = COALESCE(age, 19), interests = COALESCE(interests, 'music, travel, photography') WHERE private_no = 7800;
+UPDATE partners SET age = COALESCE(age, 26), interests = COALESCE(interests, 'sports, fitness') WHERE private_no = 7801;
+UPDATE partners SET age = COALESCE(age, 33), interests = COALESCE(interests, 'reading, tech') WHERE private_no = 7802;
+UPDATE partners SET age = COALESCE(age, 40), interests = COALESCE(interests, 'cooking, movies') WHERE private_no = 7803;
+UPDATE partners SET age = COALESCE(age, 47), interests = COALESCE(interests, 'dancing, art') WHERE private_no = 7804;
+UPDATE partners SET age = COALESCE(age, 24), interests = COALESCE(interests, 'gaming, music') WHERE private_no = 7805;
+UPDATE partners SET age = COALESCE(age, 31), interests = COALESCE(interests, 'travel, food') WHERE private_no = 7806;
+UPDATE partners SET age = COALESCE(age, 38), interests = COALESCE(interests, 'fitness, sports') WHERE private_no = 7807;
+UPDATE partners SET age = COALESCE(age, 45), interests = COALESCE(interests, 'photography, art') WHERE private_no = 7808;
+UPDATE partners SET age = COALESCE(age, 22), interests = COALESCE(interests, 'tech, gaming') WHERE private_no = 7809;
+UPDATE partners SET age = COALESCE(age, 29), interests = COALESCE(interests, 'music, travel, photography') WHERE private_no = 7810;
+UPDATE partners SET age = COALESCE(age, 36), interests = COALESCE(interests, 'sports, fitness') WHERE private_no = 7811;
+UPDATE partners SET age = COALESCE(age, 43), interests = COALESCE(interests, 'reading, tech') WHERE private_no = 7812;
+UPDATE partners SET age = COALESCE(age, 20), interests = COALESCE(interests, 'cooking, movies') WHERE private_no = 7813;
+UPDATE partners SET age = COALESCE(age, 27), interests = COALESCE(interests, 'dancing, art') WHERE private_no = 7814;
+UPDATE partners SET age = COALESCE(age, 34), interests = COALESCE(interests, 'gaming, music') WHERE private_no = 7815;
+UPDATE partners SET age = COALESCE(age, 41), interests = COALESCE(interests, 'travel, food') WHERE private_no = 7816;
+UPDATE partners SET age = COALESCE(age, 48), interests = COALESCE(interests, 'fitness, sports') WHERE private_no = 7817;
+UPDATE partners SET age = COALESCE(age, 25), interests = COALESCE(interests, 'photography, art') WHERE private_no = 7818;
+UPDATE partners SET age = COALESCE(age, 32), interests = COALESCE(interests, 'tech, gaming') WHERE private_no = 7819;
+UPDATE partners SET age = COALESCE(age, 39), interests = COALESCE(interests, 'music, travel, photography') WHERE private_no = 7820;
+UPDATE partners SET age = COALESCE(age, 46), interests = COALESCE(interests, 'sports, fitness') WHERE private_no = 7821;
+UPDATE partners SET age = COALESCE(age, 23), interests = COALESCE(interests, 'reading, tech') WHERE private_no = 7822;
+UPDATE partners SET age = COALESCE(age, 30), interests = COALESCE(interests, 'cooking, movies') WHERE private_no = 7823;
+UPDATE partners SET age = COALESCE(age, 37), interests = COALESCE(interests, 'dancing, art') WHERE private_no = 7824;
+UPDATE partners SET age = COALESCE(age, 21), interests = COALESCE(interests, 'gaming, music') WHERE private_no = 7826;
+UPDATE partners SET age = COALESCE(age, 35), interests = COALESCE(interests, 'travel, food') WHERE private_no = 7828;
+UPDATE partners SET age = COALESCE(age, 19), interests = COALESCE(interests, 'fitness, sports') WHERE private_no = 7830;
+UPDATE partners SET age = COALESCE(age, 26), interests = COALESCE(interests, 'photography, art') WHERE private_no = 7831;
+UPDATE partners SET age = COALESCE(age, 33), interests = COALESCE(interests, 'tech, gaming') WHERE private_no = 7832;
+UPDATE partners SET age = COALESCE(age, 40), interests = COALESCE(interests, 'music, travel, photography') WHERE private_no = 7833;
+UPDATE partners SET age = COALESCE(age, 47), interests = COALESCE(interests, 'sports, fitness') WHERE private_no = 7834;
+UPDATE partners SET age = COALESCE(age, 24), interests = COALESCE(interests, 'reading, tech') WHERE private_no = 7835;
+UPDATE partners SET age = COALESCE(age, 31), interests = COALESCE(interests, 'cooking, movies') WHERE private_no = 7836;
+UPDATE partners SET age = COALESCE(age, 38), interests = COALESCE(interests, 'dancing, art') WHERE private_no = 7837;
+UPDATE partners SET age = COALESCE(age, 45), interests = COALESCE(interests, 'gaming, music') WHERE private_no = 7838;
+UPDATE partners SET age = COALESCE(age, 22), interests = COALESCE(interests, 'travel, food') WHERE private_no = 7839;
+UPDATE partners SET age = COALESCE(age, 29), interests = COALESCE(interests, 'fitness, sports') WHERE private_no = 7840;
+UPDATE partners SET age = COALESCE(age, 36), interests = COALESCE(interests, 'photography, art') WHERE private_no = 7841;
+UPDATE partners SET age = COALESCE(age, 43), interests = COALESCE(interests, 'tech, gaming') WHERE private_no = 7842;
+UPDATE partners SET age = COALESCE(age, 20), interests = COALESCE(interests, 'music, travel, photography') WHERE private_no = 7843;
+UPDATE partners SET age = COALESCE(age, 27), interests = COALESCE(interests, 'sports, fitness') WHERE private_no = 7844;
+UPDATE partners SET age = COALESCE(age, 34), interests = COALESCE(interests, 'reading, tech') WHERE private_no = 7845;
+UPDATE partners SET age = COALESCE(age, 41), interests = COALESCE(interests, 'cooking, movies') WHERE private_no = 7846;
+UPDATE partners SET age = COALESCE(age, 48), interests = COALESCE(interests, 'dancing, art') WHERE private_no = 7847;
+UPDATE partners SET age = COALESCE(age, 25), interests = COALESCE(interests, 'gaming, music') WHERE private_no = 7848;
+UPDATE partners SET age = COALESCE(age, 32), interests = COALESCE(interests, 'travel, food') WHERE private_no = 7849;
+UPDATE partners SET age = COALESCE(age, 39), interests = COALESCE(interests, 'fitness, sports') WHERE private_no = 7850;
