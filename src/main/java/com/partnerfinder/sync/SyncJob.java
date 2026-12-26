@@ -91,7 +91,7 @@ public class SyncJob {
         this.syncStateRepository = syncStateRepository;
     }
 
-    @Scheduled(cron = "${app.sync.cron:0 0 0 * * ?}")
+    @Scheduled(cron = "${app.sync.cron:0 0 0 * * ?}", zone = "${app.sync.timezone:Asia/Kolkata}")
     public void runNightlySync() {
         if (!enabled) {
             log.debug("OpenTalk sync disabled (SYNC_ENABLED=false) — skipping");
