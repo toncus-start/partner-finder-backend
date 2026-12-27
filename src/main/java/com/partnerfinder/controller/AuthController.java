@@ -28,7 +28,7 @@ public class AuthController {
     private final AuthenticationManager authenticationManager;
     private final TokenStore tokenStore;
 
-    @Value("${app.auth.token-validity:PT12H}")
+    @Value("${app.auth.token-validity:P7D}")
     private Duration tokenValidity;
 
     public AuthController(AuthenticationManager authenticationManager, TokenStore tokenStore) {

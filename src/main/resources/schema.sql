@@ -66,6 +66,24 @@ CREATE INDEX IF NOT EXISTS idx_favourites_user
     ON favourites (username, created_at DESC);
 
 -- -----------------------------------------------------------
+-- auth_token: persistent bearer tokens for the API.
+--   The previous TokenStore kept tokens only in memory, so every time the
+--   Render free-tier instance restarted (sleep -> wake -> new JVM) all
+--   sessions were lost and users were forced to log in again on every app
+--   open. Storing tokens here makes sessions survive restarts.
+--   Tokens are random UUIDs; expires_at enforces the validity window.
+-- -----------------------------------------------------------
+CREATE TABLE IF NOT EXISTS auth_token (
+    token      VARCHAR(100) PRIMARY KEY,
+    username   VARCHAR(100) NOT NULL,
+    issued_at  TIMESTAMP    NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMP    NOT NULL
+    );
+
+CREATE INDEX IF NOT EXISTS idx_auth_token_expires
+    ON auth_token (expires_at);
+
+-- -----------------------------------------------------------
 -- Nightly OpenTalk sync (Plan A/B).
 --
 -- aliases: previous display names for a partner, kept so a rename
