@@ -5,39 +5,40 @@
 # no inbound traffic, and a sleeping JVM CANNOT fire @Scheduled tasks either
 # (the scheduler thread is suspended with the process).
 #
-# This Cron Job pings the web service's health endpoint every 10 minutes.
-# Each ping resets the 15-min idle timer, so the service stays continuously
-# awake — no spin-down, no 50s delay on user requests. As a bonus, the same
-# 10-min pings also wake the service around 00:00 IST, so the nightly
-# @Scheduled sync job (cron "0 0 0 * * ?", zone Asia/Kolkata) fires on a
-# warm instance. One schedule does both jobs.
+# IMPORTANT — the reliable keep-alive method is an EXTERNAL free uptime
+# monitor (e.g. UptimeRobot free, every 5 min) pinging
+# https://partner-finder-backend-latest.onrender.com/api/health
+# from OUTSIDE Render. See the "Keep the service awake" section in README.md.
+# An external monitor is independent of Render's blueprint/cron and is
+# proven to keep a Render web service awake. It costs $0 and consumes zero
+# Render instance hours (better for the 750 h/month budget).
 #
-# Schedule is "*/10 * * * *" = every 10 minutes (Render interprets cron
-# schedules in UTC). 6 pings/hour.
+# The keep-alive target is /api/health (a dedicated DB-free endpoint that
+# always returns HTTP 200), NOT /actuator/health. The actuator's health
+# endpoint includes a db health indicator and returns HTTP 503 (DOWN) when
+# the DB check fails — even if the service is up — which makes the uptime
+# monitor report "Down" and can let the service sleep. /api/health avoids
+# that.
 #
-# The web service itself is NOT declared here — it already exists in this
-# Render project. This file only adds the keep-alive Cron Job.
-#
-# NOTE on the 750 free instance-hours/month budget:
-#   The web service, once kept awake continuously, consumes ~720-744 h/month
-#   (the bulk of the 750 h limit). This cron job adds a small amount on top
-#   (each run is a short-lived `curl`). Monitor "Free Instance Hours" in the
-#   Render dashboard after deploying. If the cron pushes you over 750 h, the
-#   zero-Render-hour alternative is an external free uptime monitor (e.g.
-#   UptimeRobot free, every 5 min) pinging the same health URL — it keeps the
-#   service awake without consuming any Render instance hours.
+# The Cron Job below is kept only as a BACKUP. In practice it did NOT keep
+# the service awake: Render did not reliably create/run this Cron Job
+# service from the blueprint, so no pings reached the web service and it
+# still spun down at the 15-min idle timeout (confirmed in the web service
+# logs). If you still want it as a secondary trigger, redeploy and verify
+# the job actually exists in Render -> Cron Jobs. Its command tries curl
+# first, then wget, so it survives a missing curl in the cron environment.
 
 services:
   - type: cron
     name: keepalive-partner-finder
     plan: free
-    # Every 10 minutes -> stays comfortably under the 15-min idle timeout.
+    # Every 10 minutes -> would stay under the 15-min idle timeout IF it runs.
     schedule: "*/10 * * * *"
-    # Hit the Actuator health endpoint. --max-time 90 covers the ~50s wake
-    # latency when the service is asleep (the request waits for it to spin
-    # up). -o /dev/null discards the tiny body. "|| true" keeps the cron
-    # green if a ping races a spin-down; the next ping in 10 min catches it.
+    # Try curl, fall back to wget, then give up quietly. --max-time/-T 90
+    # covers the ~50s wake latency when the service is asleep.
     command: >-
       curl -fsS --max-time 90 -o /dev/null
-      https://partner-finder-backend-latest.onrender.com/actuator/health
+      https://partner-finder-backend-latest.onrender.com/api/health
+      || wget -q -T 90 -O /dev/null
+      https://partner-finder-backend-latest.onrender.com/api/health
       || echo "keepalive ping failed (will retry in 10 min)"

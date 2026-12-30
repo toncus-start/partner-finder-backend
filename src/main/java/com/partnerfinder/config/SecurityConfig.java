@@ -75,7 +75,7 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()   // CORS pre-flight
-                        .requestMatchers("/api/auth/login", "/actuator/health","/api/stats/active-users").permitAll()
+                        .requestMatchers("/api/auth/login", "/actuator/health", "/api/health", "/api/stats/active-users").permitAll()
                         .anyRequest().authenticated())
                 .httpBasic(Customizer.withDefaults())                              // curl -u admin:admin123 also works
                 .addFilterBefore(tokenAuthFilter, UsernamePasswordAuthenticationFilter.class);
