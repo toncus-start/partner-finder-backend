@@ -93,3 +93,53 @@ Create a **Web Service** from the GitHub repo (Runtime: Docker) and set the envi
 variables `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `SPRING_PROFILES_ACTIVE=prod`.
 The `prod` profile runs `schema.sql` on startup, which applies the `age` / `interests`
 columns to your existing Neon database automatically.
+
+## Keep the service awake (free, reliable)
+
+Render free web services **sleep after ~15 minutes of no inbound traffic**, and the
+next request then pays a **~50s cold-start** penalty. A sleeping JVM also cannot fire
+`@Scheduled` tasks, so the nightly sync would not run either.
+
+A sleeping Render service can only be kept awake by an **inbound HTTP request from
+outside the app**. The most reliable, zero-cost way is an **external free uptime
+monitor** — it does not depend on Render's own cron infrastructure (which proved
+unreliable: a `render.yaml` Cron Job did not deliver pings and the service still spun
+down at the 15-min timeout).
+
+### Primary method — external uptime monitor (recommended)
+
+Use **UptimeRobot free** (https://uptimerobot.com — free tier, $0) to ping the
+health endpoint every 5 minutes:
+
+1. Sign up for a free UptimeRobot account.
+2. Add a new monitor:
+   - **Type:** HTTP(s)
+   - **URL:** `https://partner-finder-backend-latest.onrender.com/actuator/health`
+   - **Interval:** 5 minutes (free tier allows this)
+   - **Timeout:** 90 seconds (covers the ~50s wake latency when the service is asleep)
+3. Save it. UptimeRobot will hit the URL every 5 minutes.
+
+Each ping is an inbound request that **resets Render's 15-min idle timer** (and wakes
+the service if it had already slept), so the service stays continuously awake — no
+50s delay on user requests. This costs **$0** and consumes **zero Render instance
+hours**, so it leaves the full 750 h/month budget for the web service itself.
+
+> The same pings also wake the service around 00:00 IST, so the nightly
+> `@Scheduled` sync fires on a warm instance.
+
+### Backup method — Render Cron Job (`render.yaml`)
+
+A `render.yaml` Cron Job that pings `/actuator/health` every 10 minutes is included
+as a backup. **Note:** in practice Render did not reliably create/run this Cron Job
+from the blueprint, so it did not keep the service awake on its own. If you use it,
+verify the job exists in **Render → your project → Cron Jobs** after deploying. Prefer
+the external monitor above as the primary keep-alive.
+
+### Instance-hour budget
+
+Keeping the web service awake 24/7 consumes **~720–744 h/month** — the bulk of the
+**750 free instance-hour** limit. The external monitor adds **zero** Render hours.
+Monitor **Free Instance Hours** in the Render dashboard; if usage approaches 750 h,
+the service will need to sleep during off-hours (e.g. restrict keep-alive pings to your
+active hours) to stay within the free limit.
+
