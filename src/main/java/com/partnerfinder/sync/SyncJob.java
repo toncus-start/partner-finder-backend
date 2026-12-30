@@ -94,7 +94,8 @@ public class SyncJob {
     @Scheduled(cron = "${app.sync.cron:0 0 0 * * ?}", zone = "${app.sync.timezone:Asia/Kolkata}")
     public void runNightlySync() {
         if (!enabled) {
-            log.debug("OpenTalk sync disabled (SYNC_ENABLED=false) — skipping");
+            log.warn("OpenTalk sync disabled (SYNC_ENABLED is not 'true') — nightly job will NOT run. "
+                    + "Set SYNC_ENABLED=true on Render to enable it.");
             return;
         }
         if (!openTalkClient.hasGoogleIdToken()) {

@@ -1,0 +1,28 @@
+# Render blueprint.
+#
+# The nightly OpenTalk sync is a Spring @Scheduled job inside the web
+# service. On the Render FREE tier the web service sleeps after ~15 min of
+# no inbound traffic, and a sleeping JVM CANNOT fire @Scheduled tasks — the
+# scheduler thread is suspended with the process. So the @Scheduled job alone
+# will never run unless the web service is already awake at midnight.
+#
+# This Cron Job wakes the web service ~10 minutes before midnight (IST) by
+# hitting its health endpoint. That resets the idle timer, the web service
+# spins up, and the @Scheduled job then fires at 00:00 IST and does the sync.
+#
+# IST = UTC+5:30.  23:50 IST = 18:20 UTC, so the cron is "20 18 * * *".
+# (Render cron schedules are interpreted in UTC.)
+#
+# The web service itself is NOT declared here — it already exists in this
+# Render project; this file only adds the wake-up cron job.
+
+services:
+  - type: cron
+    name: wake-partner-finder
+    plan: free
+    # 23:50 India time every day -> wakes the web service before the 00:00 IST sync.
+    schedule: "20 18 * * *"
+    command: >-
+      curl -fsS -o /dev/null
+      https://partner-finder-backend-latest.onrender.com/actuator/health
+      || echo "wake request failed (app may already be awake)"
