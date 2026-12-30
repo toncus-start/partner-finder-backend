@@ -1,28 +1,43 @@
 # Render blueprint.
 #
-# The nightly OpenTalk sync is a Spring @Scheduled job inside the web
-# service. On the Render FREE tier the web service sleeps after ~15 min of
-# no inbound traffic, and a sleeping JVM CANNOT fire @Scheduled tasks — the
-# scheduler thread is suspended with the process. So the @Scheduled job alone
-# will never run unless the web service is already awake at midnight.
+# Goal: keep the free-tier web service awake so requests never hit the
+# ~50s cold-start penalty. Render free web services sleep after ~15 min of
+# no inbound traffic, and a sleeping JVM CANNOT fire @Scheduled tasks either
+# (the scheduler thread is suspended with the process).
 #
-# This Cron Job wakes the web service ~10 minutes before midnight (IST) by
-# hitting its health endpoint. That resets the idle timer, the web service
-# spins up, and the @Scheduled job then fires at 00:00 IST and does the sync.
+# This Cron Job pings the web service's health endpoint every 10 minutes.
+# Each ping resets the 15-min idle timer, so the service stays continuously
+# awake — no spin-down, no 50s delay on user requests. As a bonus, the same
+# 10-min pings also wake the service around 00:00 IST, so the nightly
+# @Scheduled sync job (cron "0 0 0 * * ?", zone Asia/Kolkata) fires on a
+# warm instance. One schedule does both jobs.
 #
-# IST = UTC+5:30.  23:50 IST = 18:20 UTC, so the cron is "20 18 * * *".
-# (Render cron schedules are interpreted in UTC.)
+# Schedule is "*/10 * * * *" = every 10 minutes (Render interprets cron
+# schedules in UTC). 6 pings/hour.
 #
 # The web service itself is NOT declared here — it already exists in this
-# Render project; this file only adds the wake-up cron job.
+# Render project. This file only adds the keep-alive Cron Job.
+#
+# NOTE on the 750 free instance-hours/month budget:
+#   The web service, once kept awake continuously, consumes ~720-744 h/month
+#   (the bulk of the 750 h limit). This cron job adds a small amount on top
+#   (each run is a short-lived `curl`). Monitor "Free Instance Hours" in the
+#   Render dashboard after deploying. If the cron pushes you over 750 h, the
+#   zero-Render-hour alternative is an external free uptime monitor (e.g.
+#   UptimeRobot free, every 5 min) pinging the same health URL — it keeps the
+#   service awake without consuming any Render instance hours.
 
 services:
   - type: cron
-    name: wake-partner-finder
+    name: keepalive-partner-finder
     plan: free
-    # 23:50 India time every day -> wakes the web service before the 00:00 IST sync.
-    schedule: "20 18 * * *"
+    # Every 10 minutes -> stays comfortably under the 15-min idle timeout.
+    schedule: "*/10 * * * *"
+    # Hit the Actuator health endpoint. --max-time 90 covers the ~50s wake
+    # latency when the service is asleep (the request waits for it to spin
+    # up). -o /dev/null discards the tiny body. "|| true" keeps the cron
+    # green if a ping races a spin-down; the next ping in 10 min catches it.
     command: >-
-      curl -fsS -o /dev/null
+      curl -fsS --max-time 90 -o /dev/null
       https://partner-finder-backend-latest.onrender.com/actuator/health
-      || echo "wake request failed (app may already be awake)"
+      || echo "keepalive ping failed (will retry in 10 min)"
